@@ -1,0 +1,1700 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoRouter Multi-Moda Navigator</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root {
+            --blue: #1a73e8;
+            --blue-dark: #1765cc;
+            --blue-tint: #e8f0fe;
+            --text: #202124;
+            --muted: #5f6368;
+            --line: #dadce0;
+            --soft: #f1f3f4;
+            --green: #188038;
+            --red: #d93025;
+            --panel-w: 408px;
+            --shadow: 0 1px 2px rgba(60,64,67,.3), 0 2px 6px 2px rgba(60,64,67,.15);
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; display: flex; height: 100vh; height: 100dvh; overflow: hidden;
+            font-family: Roboto, 'Segoe UI', system-ui, sans-serif; color: var(--text); background: #e8eaed;
+        }
+        button, input { font-family: inherit; }
+        button { cursor: pointer; }
+        button:focus-visible, .route-card:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+        .icon {
+            width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8;
+            stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0;
+        }
+
+        /* ===== PANEL KIRI ===== */
+        .sidebar {
+            width: var(--panel-w); flex-shrink: 0; display: flex; flex-direction: column; min-height: 0;
+            background: #fff; box-shadow: var(--shadow); z-index: 1001; transition: margin-left .25s ease;
+        }
+        body.panel-hidden .sidebar { margin-left: calc(-1 * var(--panel-w)); box-shadow: none; }
+
+        .panel-head { padding: 12px 12px 14px; box-shadow: 0 1px 4px rgba(60,64,67,.2); position: relative; z-index: 2; }
+
+        .brand { display: flex; align-items: center; gap: 10px; padding: 0 4px 10px; }
+        .brand-mark {
+            width: 36px; height: 36px; border-radius: 50%; background: var(--blue); color: #fff;
+            display: grid; place-items: center;
+        }
+        .brand h1 { margin: 0; font-size: 17px; font-weight: 500; }
+        .brand p { margin: 1px 0 0; font-size: 11.5px; color: var(--muted); }
+
+        .mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+        .mode-btn {
+            display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 2px 0 7px;
+            border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted);
+            font-size: 12px; font-weight: 500;
+        }
+        .mode-btn .mode-ico { width: 56px; height: 32px; border-radius: 16px; display: grid; place-items: center; transition: background .15s; }
+        .mode-btn:hover .mode-ico { background: var(--soft); }
+        .mode-btn.active { color: var(--blue); border-bottom-color: var(--blue); }
+        .mode-btn.active .mode-ico { background: var(--blue-tint); }
+
+        .trip { display: grid; grid-template-columns: 1fr 40px; align-items: center; gap: 4px; }
+        .stop { display: grid; grid-template-columns: 28px 1fr; column-gap: 4px; }
+        .stop + .stop { margin-top: 8px; }
+        .rail { display: flex; flex-direction: column; align-items: center; }
+        .rail-asal { padding-top: 16px; }
+        .rail-asal .dot { width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--text); }
+        .rail-asal .dots { flex: 1; min-height: 20px; margin: 5px 0 -12px; border-left: 3px dotted #9aa0a6; }
+        .rail-tujuan { padding-top: 11px; color: var(--red); }
+
+        .field {
+            display: flex; align-items: center; height: 44px; border: 1px solid var(--line);
+            border-radius: 8px; padding-right: 3px; background: #fff;
+        }
+        .field:focus-within { border-color: var(--blue); box-shadow: inset 0 0 0 1px var(--blue); }
+        .field input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; padding: 0 12px; font-size: 14px; color: var(--text); }
+        .icon-btn {
+            width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent;
+            color: var(--muted); display: grid; place-items: center; flex-shrink: 0;
+        }
+        .icon-btn:hover { background: var(--soft); }
+        .btn-pin .ico-x { display: none; }
+        .btn-pin.active { background: var(--blue); color: #fff; }
+        .btn-pin.active .ico-pin { display: none; }
+        .btn-pin.active .ico-x { display: block; }
+        .coord-badge { font-size: 11.5px; color: var(--green); padding: 3px 2px 0; }
+        .coord-badge:empty { display: none; }
+
+        .action-row { display: flex; gap: 8px; margin-top: 12px; padding-left: 32px; }
+        .btn-primary, .btn-reset { height: 38px; border-radius: 19px; font-size: 14px; font-weight: 500; padding: 0 20px; }
+        .btn-primary { flex: 1; border: 0; background: var(--blue); color: #fff; }
+        .btn-primary:hover { background: var(--blue-dark); }
+        .btn-primary:disabled { opacity: .65; cursor: progress; }
+        .btn-reset { border: 1px solid var(--line); background: #fff; color: var(--blue); }
+        .btn-reset:hover { background: var(--blue-tint); }
+
+        .progress { height: 3px; overflow: hidden; }
+        .progress.on { background: var(--blue-tint); }
+        .progress.on::after { content: ''; display: block; width: 40%; height: 100%; background: var(--blue); animation: loading 1s ease-in-out infinite; }
+        @keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
+
+        .panel-body { flex: 1; min-height: 0; overflow-y: auto; }
+        .empty-state { padding: 28px 28px; color: var(--muted); font-size: 13.5px; line-height: 1.6; text-align: center; }
+        .section-title { margin: 0; padding: 16px 16px 8px; border-top: 8px solid var(--soft); font-size: 14px; font-weight: 500; }
+        .geo-status {
+            display: flex; align-items: center; justify-content: space-between; gap: 10px;
+            padding: 10px 16px; background: var(--blue-tint); font-size: 12.5px; line-height: 1.5;
+        }
+        .geo-status[hidden] { display: none; }
+        .btn-retry { border: 1px solid var(--line); color: var(--blue); flex-shrink: 0; }
+
+        /* ===== DAFTAR RUTE ===== */
+        .route-card {
+            display: grid; grid-template-columns: 24px 1fr; gap: 14px; padding: 14px 16px 14px 12px;
+            border-left: 4px solid transparent; border-bottom: 1px solid var(--line); cursor: pointer;
+        }
+        .route-card:hover { background: #f8f9fa; }
+        .route-card.selected { border-left-color: var(--algo); background: #f8fafd; }
+        .route-card.unavailable { cursor: default; }
+        .route-card > .icon { margin-top: 1px; }
+        .route-top { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+        .route-time { font-size: 18px; font-weight: 500; }
+        .route-card.shortest .route-time { color: var(--green); }
+        .stat-km { font-size: 14px; color: var(--muted); white-space: nowrap; }
+        .route-via { font-size: 13.5px; margin-top: 3px; line-height: 1.45; }
+        .route-algo { display: flex; align-items: center; gap: 7px; margin-top: 7px; font-size: 13px; font-weight: 500; color: var(--algo); }
+        .route-algo i { width: 10px; height: 10px; border-radius: 50%; background: var(--algo); }
+        .route-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 12.5px; color: var(--muted); }
+        .route-error { font-size: 12.5px; color: var(--red); margin-top: 5px; line-height: 1.5; }
+
+        /* RINCIAN SEGMEN KOTA & JARAK */
+        .steps { list-style: none; margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); }
+        .steps li { position: relative; padding-left: 28px; }
+        .step-city { font-size: 13.5px; font-weight: 500; line-height: 20px; }
+        .step-city::before {
+            content: ''; position: absolute; left: 1px; top: 3px; width: 14px; height: 14px; z-index: 1;
+            border-radius: 50%; background: #fff; border: 3px solid var(--algo);
+        }
+        .step-leg { padding-top: 9px; padding-bottom: 9px; font-size: 12.5px; color: var(--muted); }
+        .step-leg::before { content: ''; position: absolute; left: 6px; top: -4px; bottom: -4px; width: 4px; background: var(--algo); }
+
+        /* ===== TUTUP / BUKA JALAN ===== */
+        .edge-item { display: grid; grid-template-columns: 24px 1fr auto; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+        .edge-item .icon { color: var(--muted); }
+        .edge-name { font-size: 13.5px; line-height: 1.4; }
+        .edge-dist { font-size: 12px; color: var(--muted); }
+        .edge-item.closed .icon, .edge-item.closed .edge-dist { color: var(--red); }
+        .btn-sm { height: 30px; padding: 0 14px; border-radius: 15px; font-size: 12.5px; font-weight: 500; white-space: nowrap; background: #fff; }
+        .btn-block { border: 1px solid var(--line); color: var(--red); }
+        .btn-block:hover { background: #fce8e6; border-color: #f6aea9; }
+        .btn-unblock { border: 1px solid #a8dab5; color: var(--green); background: #e6f4ea; }
+        .btn-unblock:hover { background: #ceead6; }
+
+        /* ===== PETA ===== */
+        .map-wrap { flex: 1; position: relative; min-width: 0; min-height: 0; }
+        #map { position: absolute; inset: 0; font-family: inherit; }
+        .leaflet-tile-pane { filter: saturate(.7) brightness(1.04) contrast(.95); }
+        .leaflet-bar { border: 0 !important; border-radius: 8px !important; box-shadow: var(--shadow) !important; overflow: hidden; }
+        .leaflet-bar a { width: 40px !important; height: 40px !important; line-height: 40px !important; color: var(--muted) !important; }
+
+        .btn-collapse {
+            position: absolute; left: 0; top: 50%; transform: translateY(-50%); z-index: 1000;
+            width: 23px; height: 48px; padding: 0; border: 0; border-radius: 0 8px 8px 0;
+            background: #fff; color: var(--muted); box-shadow: var(--shadow); display: grid; place-items: center;
+        }
+        .btn-collapse .icon { width: 18px; height: 18px; }
+        body.panel-hidden .btn-collapse .icon { transform: rotate(180deg); }
+
+        .pick-banner {
+            position: absolute; top: 16px; left: 50%; transform: translateX(-50%); z-index: 1000;
+            display: none; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 32px);
+            padding: 6px 6px 6px 18px; border-radius: 24px; background: #fff; box-shadow: var(--shadow); font-size: 14px;
+        }
+        .pick-banner.show { display: flex; }
+        .pick-banner button { border: 0; border-radius: 16px; height: 32px; padding: 0 14px; background: var(--blue-tint); color: var(--blue); font-weight: 500; }
+
+        .toast {
+            position: absolute; left: 16px; bottom: 24px; z-index: 1100; max-width: min(420px, calc(100% - 32px));
+            padding: 13px 18px; border-radius: 6px; background: #323232; color: #fff; font-size: 14px; line-height: 1.45;
+            box-shadow: var(--shadow); opacity: 0; visibility: hidden; transition: opacity .2s, visibility .2s;
+        }
+        .toast.show { opacity: 1; visibility: visible; }
+
+        .pin-wrap { filter: drop-shadow(0 2px 2px rgba(0,0,0,.35)); }
+        .pin-origin { width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 5px solid var(--text); }
+        .leaflet-tooltip.node-label {
+            background: transparent; border: 0; box-shadow: none; padding: 0; color: var(--text);
+            font-weight: 700; font-size: 12px;
+            text-shadow: -1.5px -1.5px 0 #fff, 1.5px -1.5px 0 #fff, -1.5px 1.5px 0 #fff, 1.5px 1.5px 0 #fff, 0 0 4px #fff;
+        }
+        .leaflet-tooltip.node-label::before { display: none; }
+        .leaflet-tooltip.route-bubble {
+            border: 0; border-radius: 8px; padding: 7px 11px; box-shadow: var(--shadow);
+            color: var(--muted); font-size: 12px; line-height: 1.4;
+        }
+        .route-bubble b { display: block; color: var(--text); font-size: 13.5px; font-weight: 700; }
+
+        /* ===== PEMUTAR LANGKAH ALGORITMA ===== */
+        .map-wrap { --viz-h: clamp(300px, 47vh, 410px); }
+        .btn-viz { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; border: 1px solid var(--line); color: var(--algo); }
+        .btn-viz:hover { background: var(--blue-tint); }
+        .btn-viz .icon { width: 16px; height: 16px; }
+
+        .viz {
+            position: absolute; left: 0; right: 0; bottom: 0; height: var(--viz-h); z-index: 1050;
+            display: none; flex-direction: column; background: #fff;
+            border-top: 3px solid var(--algo, var(--blue)); box-shadow: 0 -2px 10px rgba(60,64,67,.25);
+        }
+        .viz.show { display: flex; }
+        .map-wrap.viz-on .leaflet-bottom { bottom: var(--viz-h); }
+        .map-wrap.viz-on .toast { bottom: calc(var(--viz-h) + 16px); }
+
+        .viz-head { display: flex; align-items: center; gap: 10px; padding: 6px 6px 0 16px; flex-shrink: 0; }
+        .viz-title { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 14px; font-weight: 500; }
+        .viz-title i { width: 10px; height: 10px; border-radius: 50%; background: var(--algo, var(--blue)); flex-shrink: 0; }
+        .viz-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .viz-count { margin-left: auto; font-size: 12.5px; color: var(--muted); white-space: nowrap; }
+        .viz-text { flex-shrink: 0; min-height: 56px; max-height: 88px; overflow-y: auto; padding: 2px 16px 8px; font-size: 13.5px; line-height: 1.5; }
+        .viz-text code, .ds-tag { font-family: Consolas, 'Roboto Mono', monospace; }
+        .viz-text code { padding: 0 4px; border-radius: 4px; background: var(--soft); font-size: 12.5px; }
+
+        .viz-body { flex: 1; min-height: 0; display: flex; gap: 14px; padding: 0 16px 6px; border-top: 1px solid var(--line); }
+        .viz-ds { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding-top: 8px; }
+        .ds-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; flex-shrink: 0; font-size: 12.5px; color: var(--muted); }
+        .ds-head b { color: var(--text); font-size: 13px; }
+        .ds-tag { padding: 1px 8px; border-radius: 10px; background: var(--soft); color: var(--text); font-size: 11.5px; }
+        .ds-tag.in { background: #e6f4ea; color: #0d652d; }
+        .ds-tag.out { background: #fce8e6; color: #a50e0e; }
+        .ds-empty { margin: auto; color: var(--muted); font-size: 13px; }
+        .legend { flex-shrink: 0; padding-top: 2px; font-size: 11.5px; color: var(--muted); }
+
+        .viz-tree { position: relative; flex: 1; min-height: 0; }
+        .viz-tree svg { position: absolute; inset: 0; margin: auto; width: 100%; height: 100%; }
+        .he { stroke: #bdc1c6; stroke-width: 1.6; }
+        .hn rect { fill: #fff; stroke: #9aa0a6; stroke-width: 1.5; }
+        .hn.root rect { fill: #f8fafd; stroke: var(--algo, var(--blue)); stroke-width: 3; }
+        .hn.new rect { fill: #e6f4ea; stroke: var(--green); stroke-width: 3; }
+        .hn.stale { opacity: .45; }
+        .hn.stale rect { stroke-dasharray: 4 3; }
+        .hn text { text-anchor: middle; fill: var(--text); pointer-events: none; }
+        .hn .t-l { font-size: 12px; font-weight: 700; }
+        .hn .t-d { font-size: 11px; fill: var(--muted); }
+        .hn .t-i { font-size: 9px; fill: var(--muted); text-anchor: start; }
+
+        .arr { display: flex; gap: 4px; flex-shrink: 0; overflow-x: auto; padding: 6px 0 2px; }
+        .cell { flex: 0 0 auto; padding: 2px 7px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 12px; line-height: 1.3; white-space: nowrap; }
+        .cell sub { margin-right: 3px; color: var(--muted); font-size: 9.5px; vertical-align: baseline; }
+        .cell.root { border-color: var(--algo, var(--blue)); box-shadow: inset 0 0 0 1px var(--algo, var(--blue)); }
+        .cell.new { border-color: var(--green); background: #e6f4ea; }
+        .cell.stale { opacity: .5; text-decoration: line-through; }
+
+        .chip {
+            flex: 0 0 auto; min-width: 64px; padding: 7px 10px; border: 1.5px solid #9aa0a6; border-radius: 8px;
+            background: #fff; font-size: 13px; font-weight: 500; text-align: center;
+        }
+        .chip small { display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); }
+        .chip.edge { border-color: var(--algo, var(--blue)); background: #f8fafd; box-shadow: inset 0 0 0 1px var(--algo, var(--blue)); }
+        .chip.new { border-color: var(--green); background: #e6f4ea; }
+        .chip.gone { border-style: dashed; background: var(--soft); color: var(--muted); }
+
+        .q-row { display: flex; align-items: center; gap: 8px; margin: auto 0; padding: 8px 0; overflow-x: auto; }
+        .q-end { flex: 0 0 auto; font-size: 11px; font-weight: 700; letter-spacing: .04em; color: var(--muted); }
+        .q-items { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 6px; border-top: 2px solid var(--muted); border-bottom: 2px solid var(--muted); }
+
+        .stk { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 0 2px; }
+        .stk-frame { display: flex; flex-direction: column; gap: 4px; width: 200px; padding: 6px 8px; border: 2px solid var(--muted); border-top: 0; border-radius: 0 0 8px 8px; }
+        .stk-frame .chip { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 10px; text-align: left; }
+        .stk-frame .chip small { display: inline; }
+        .path-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 0; font-size: 13px; color: var(--muted); }
+
+        .viz-side { width: 300px; flex-shrink: 0; overflow-y: auto; padding: 6px 0 0 14px; border-left: 1px solid var(--line); font-size: 12px; }
+        .viz-side table { width: 100%; border-collapse: collapse; }
+        .viz-side th { position: sticky; top: 0; padding: 2px 6px 4px 0; background: #fff; color: var(--muted); font-weight: 500; text-align: left; }
+        .viz-side td { padding: 2px 6px 2px 0; border-top: 1px solid var(--soft); white-space: nowrap; }
+        .viz-side tr.cur td { background: var(--blue-tint); font-weight: 700; }
+        .viz-side .final { color: var(--green); font-weight: 500; }
+        .viz-side .note { margin: 6px 0 0; color: var(--muted); }
+
+        .viz-controls { display: flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 6px 12px 8px; border-top: 1px solid var(--line); background: #f8f9fa; }
+        .viz-controls .icon-btn:disabled { opacity: .35; cursor: default; background: transparent; }
+        .icon-btn.btn-play { background: var(--algo, var(--blue)); color: #fff; }
+        .icon-btn.btn-play:hover { background: var(--algo, var(--blue)); filter: brightness(.9); }
+        #vizSlider { flex: 1; min-width: 60px; margin: 0 10px; accent-color: var(--algo, var(--blue)); }
+        #vizSpeed { height: 30px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--text); font: inherit; font-size: 12.5px; }
+        .viz-keys { margin-left: 8px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+        /* ===== LAYAR KECIL: peta di atas, panel di bawah ===== */
+        @media (max-width: 760px) {
+            body { flex-direction: column; }
+            .map-wrap { order: 1; flex: 0 0 42%; }
+            .sidebar { order: 2; width: 100%; flex: 1; border-radius: 16px 16px 0 0; overflow-y: auto; }
+            body.panel-hidden .sidebar { margin-left: 0; }
+            .panel-head, .progress { flex-shrink: 0; }
+            .panel-body { flex: none; overflow: visible; }
+            .btn-collapse, .brand, .leaflet-control-zoom, .leaflet-control-scale { display: none; }
+
+            /* Pemutar langkah menutupi panel bawah; peta di atas tetap terlihat */
+            .viz { position: fixed; height: 58vh; height: 58dvh; z-index: 1300; border-radius: 16px 16px 0 0; }
+            .map-wrap.viz-on .leaflet-bottom { bottom: 0; }
+            .map-wrap.viz-on .toast { bottom: 24px; }
+            .viz-text { min-height: 68px; max-height: 96px; }
+            .viz-side, .viz-keys { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            * { transition: none !important; animation-duration: 3s !important; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- Kumpulan ikon -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol id="i-motor" viewBox="0 0 24 24"><circle cx="5.5" cy="16" r="3.3"/><circle cx="18.5" cy="16" r="3.3"/><path d="M5.5 16 9 11h6l3.500 5M14.500 6.500H17l-2 4.500M5 9.500h5M9 11l3 5h3"/></symbol>
+    <symbol id="i-mobil" viewBox="0 0 24 24"><path d="m5 11 1.600-4.300a2 2 0 0 1 1.900-1.200h7a2 2 0 0 1 1.900 1.200L19 11"/><rect x="3.500" y="11" width="17" height="6.500" rx="1.800"/><path d="M6.500 17.500v2M17.500 17.500v2M7 14.200h1.500M15.500 14.200H17"/></symbol>
+    <symbol id="i-bus" viewBox="0 0 24 24"><rect x="4.500" y="3.500" width="15" height="14.500" rx="2.500"/><path d="M4.500 12h15M10 6.500h4M7.500 15h1M15.500 15h1M7.500 18v2.500M16.500 18v2.500"/></symbol>
+    <symbol id="i-kereta" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="14" rx="3.500"/><path d="M6 10h12M9 13.500h.100M15 13.500h.100M9 17l-2.500 4M15 17l2.500 4M8 19.500h8"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.500-5.800-6.500-11a6.500 6.500 0 0 1 13 0c0 5.200-6.500 11-6.500 11z"/><circle cx="12" cy="10" r="2.300"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M8 20V4M4.500 7.500 8 4l3.500 3.500M16 4v16M12.500 16.500 16 20l3.500-3.500"/></symbol>
+    <symbol id="i-road" viewBox="0 0 24 24"><path d="M8 3 4.500 21M16 3l3.500 18M12 4v3M12 10.500v3M12 17v3"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.500"/><circle cx="18" cy="6" r="2.500"/><path d="M8.500 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.500"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.500v13l10.500-6.500z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.500 5.500v13M15.500 5.500v13"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-first" viewBox="0 0 24 24"><path d="M6 5.500v13M18 6l-8 6 8 6z"/></symbol>
+    <symbol id="i-last" viewBox="0 0 24 24"><path d="M18 5.500v13M6 6l8 6-8 6z"/></symbol>
+</svg>
+
+<aside class="sidebar" id="sidebar">
+    <div class="panel-head">
+        <div class="brand">
+            <div class="brand-mark"><svg class="icon"><use href="#i-route"/></svg></div>
+            <div>
+                <h1>GeoRouter Multi-Moda</h1>
+                <p>Graph • Adjacency Matrix • Min-Heap • Queue • Stack</p>
+            </div>
+        </div>
+
+        <div class="mode-grid" role="group" aria-label="Pilih transportasi">
+            <button type="button" class="mode-btn" onclick="selectMode('motor', this)"><span class="mode-ico"><svg class="icon"><use href="#i-motor"/></svg></span>Motor</button>
+            <button type="button" class="mode-btn active" onclick="selectMode('mobil', this)"><span class="mode-ico"><svg class="icon"><use href="#i-mobil"/></svg></span>Mobil</button>
+            <button type="button" class="mode-btn" onclick="selectMode('bus', this)"><span class="mode-ico"><svg class="icon"><use href="#i-bus"/></svg></span>Bus</button>
+            <button type="button" class="mode-btn" onclick="selectMode('kereta', this)"><span class="mode-ico"><svg class="icon"><use href="#i-kereta"/></svg></span>Kereta</button>
+        </div>
+
+        <datalist id="citySuggestions"></datalist>
+
+        <form onsubmit="event.preventDefault(); cariRute();">
+            <div class="trip">
+                <div>
+                    <div class="stop">
+                        <div class="rail rail-asal"><span class="dot"></span><span class="dots"></span></div>
+                        <div>
+                            <div class="field">
+                                <input type="text" id="asalInput" list="citySuggestions" aria-label="Titik keberangkatan (asal)" placeholder="Titik asal, misal: Bandung" oninput="onManualType('asal')">
+                                <button type="button" class="icon-btn btn-pin" id="btnPinAsal" onclick="togglePickMode('asal')" title="Pilih asal di peta" aria-label="Pilih asal di peta" aria-pressed="false">
+                                    <svg class="icon ico-pin"><use href="#i-pin"/></svg><svg class="icon ico-x"><use href="#i-close"/></svg>
+                                </button>
+                            </div>
+                            <div class="coord-badge" id="asalCoordText"></div>
+                        </div>
+                    </div>
+                    <div class="stop">
+                        <div class="rail rail-tujuan"><svg class="icon"><use href="#i-pin"/></svg></div>
+                        <div>
+                            <div class="field">
+                                <input type="text" id="tujuanInput" list="citySuggestions" aria-label="Titik tujuan" placeholder="Titik tujuan, misal: Trenggalek" oninput="onManualType('tujuan')">
+                                <button type="button" class="icon-btn btn-pin" id="btnPinTujuan" onclick="togglePickMode('tujuan')" title="Pilih tujuan di peta" aria-label="Pilih tujuan di peta" aria-pressed="false">
+                                    <svg class="icon ico-pin"><use href="#i-pin"/></svg><svg class="icon ico-x"><use href="#i-close"/></svg>
+                                </button>
+                            </div>
+                            <div class="coord-badge" id="tujuanCoordText"></div>
+                        </div>
+                    </div>
+                </div>
+                <button type="button" class="icon-btn" onclick="swapPoints()" title="Tukar asal dan tujuan" aria-label="Tukar asal dan tujuan">
+                    <svg class="icon"><use href="#i-swap"/></svg>
+                </button>
+            </div>
+
+            <div class="action-row">
+                <button type="submit" class="btn-primary" id="btnCari">Cari rute</button>
+                <button type="button" class="btn-reset" onclick="resetSemua()">Reset</button>
+            </div>
+        </form>
+    </div>
+    <div class="progress" id="progress"></div>
+
+    <div class="panel-body">
+        <div class="empty-state" id="emptyState">
+            Ketik nama kota, atau tekan ikon pin untuk memilih titik langsung di peta. Setelah itu tekan <b>Cari rute</b>.
+        </div>
+        <div id="dynamicResultSection" style="display:none;">
+            <div class="geo-status" id="geoStatus" aria-live="polite" hidden>
+                <span id="geoStatusText"></span>
+                <button type="button" class="btn-sm btn-retry" id="btnGeoRetry" onclick="retryGeometry()" hidden>Coba lagi</button>
+            </div>
+            <div id="cardsContainer"></div>
+            <h2 class="section-title">Simulasi tutup / buka ruas jalan</h2>
+            <div id="roadBlockContainer"></div>
+        </div>
+    </div>
+</aside>
+
+<main class="map-wrap">
+    <div id="map"></div>
+    <button type="button" class="btn-collapse" id="btnCollapse" onclick="togglePanel()" title="Ciutkan panel" aria-label="Ciutkan panel">
+        <svg class="icon"><use href="#i-back"/></svg>
+    </button>
+    <div class="pick-banner" id="pickBanner">
+        <span id="pickBannerText"></span>
+        <button type="button" onclick="cancelPickMode()">Batal</button>
+    </div>
+    <div class="toast" id="toast" role="alert"></div>
+
+    <!-- Pemutar langkah algoritma: isi heap, queue, dan stack di tiap langkah -->
+    <section class="viz" id="viz" aria-label="Langkah algoritma" aria-hidden="true">
+        <div class="viz-head">
+            <div class="viz-title"><i></i><span id="vizTitle"></span></div>
+            <span class="viz-count" id="vizCount"></span>
+            <button type="button" class="icon-btn" onclick="closeViz()" title="Tutup (Esc)" aria-label="Tutup visualisasi langkah"><svg class="icon"><use href="#i-close"/></svg></button>
+        </div>
+        <div class="viz-text" id="vizText" aria-live="polite"></div>
+        <div class="viz-body">
+            <div class="viz-ds" id="vizDs"></div>
+            <div class="viz-side" id="vizSide"></div>
+        </div>
+        <div class="viz-controls">
+            <button type="button" class="icon-btn" id="vizFirst" onclick="jumpTo(0)" title="Langkah pertama" aria-label="Langkah pertama"><svg class="icon"><use href="#i-first"/></svg></button>
+            <button type="button" class="icon-btn" id="vizPrev" onclick="stepBy(-1)" title="Langkah sebelumnya (←)" aria-label="Langkah sebelumnya"><svg class="icon"><use href="#i-back"/></svg></button>
+            <button type="button" class="icon-btn btn-play" id="vizPlay" onclick="togglePlay()" title="Putar otomatis (Spasi)" aria-label="Putar otomatis"><svg class="icon"><use href="#i-play"/></svg></button>
+            <button type="button" class="icon-btn" id="vizNext" onclick="stepBy(1)" title="Langkah berikutnya (→)" aria-label="Langkah berikutnya"><svg class="icon"><use href="#i-next"/></svg></button>
+            <button type="button" class="icon-btn" id="vizLast" onclick="jumpTo(Infinity)" title="Langkah terakhir" aria-label="Langkah terakhir"><svg class="icon"><use href="#i-last"/></svg></button>
+            <input type="range" id="vizSlider" min="0" max="0" value="0" step="1" oninput="jumpTo(Number(this.value))" aria-label="Pilih langkah">
+            <select id="vizSpeed" onchange="changeSpeed(this.value)" aria-label="Kecepatan putar">
+                <option value="lambat">Lambat</option>
+                <option value="normal" selected>Normal</option>
+                <option value="cepat">Cepat</option>
+            </select>
+            <span class="viz-keys">← → langkah · Spasi putar · Esc tutup</span>
+        </div>
+    </section>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    const map = L.map('map', { zoomControl: false }).setView([-7.35, 110.3], 7);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Rute: <a href="https://routing.openstreetmap.de/about.html">OSRM/FOSSGIS</a>, <a href="https://brouter.de">BRouter</a> | <a href="https://www.openstreetmap.org/fixthemap">Perbaiki peta</a>'
+    }).addTo(map);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.control.scale({ position: 'bottomright', imperial: false }).addTo(map);
+
+    let selectedMode = 'mobil';
+    let coords = { asal: null, tujuan: null };
+    let pickMode = null;
+    let pinMarkers = { asal: null, tujuan: null };
+    let routeLayers = L.layerGroup().addTo(map);
+    let currentState = null;
+    let activeAlgo = 'dijkstra';
+    let toastTimer = null;
+
+    // Pemutar langkah algoritma (lihat bagian PEMUTAR LANGKAH ALGORITMA di bawah)
+    let viz = null;            // { algo, cfg, data, states, step } selama panel terbuka
+    let vizTimer = null;       // pengatur waktu putar otomatis
+    let vizSpeed = 'normal';
+    map.createPane('trace');
+    map.getPane('trace').style.zIndex = 450;   // di atas garis rute, di bawah penanda dan label
+    const traceLayer = L.layerGroup().addTo(map);
+
+    const modeSpecs = {
+        motor:  { label: 'Motor',      speed: 55 },
+        mobil:  { label: 'Mobil',      speed: 65 },
+        bus:    { label: 'Bus AKAP',   speed: 50 },
+        kereta: { label: 'Kereta Api', speed: 75 }
+    };
+
+    const routeConfigs = [
+        { key: 'dijkstra', title: 'Rute Terpendek (Dijkstra)',    ds: 'Min-Heap', color: '#1a73e8', casing: '#0b4fb3' },
+        { key: 'alt',      title: 'Rute Alternatif Terbaik',      ds: 'Min-Heap (Dijkstra diulang)', color: '#e8710a', casing: '#a84e00' },
+        { key: 'bfs',      title: 'Transit Paling Sedikit (BFS)', ds: 'Queue',    color: '#00897b', casing: '#00584e' },
+        { key: 'dfs',      title: 'Penjelajahan Jalur (DFS)',     ds: 'Stack',    color: '#8e24aa', casing: '#5c0f75' }
+    ];
+    // Hanya rute yang dikirim server; server lama tanpa routes.alt tetap berfungsi
+    const activeConfigs = () => routeConfigs.filter(c => currentState.routes[c.key]);
+
+    const originIcon = L.divIcon({ className: 'pin-wrap', html: '<div class="pin-origin"></div>', iconSize: [18, 18], iconAnchor: [9, 9], popupAnchor: [0, -10] });
+    const destIcon = L.divIcon({
+        className: 'pin-wrap',
+        html: '<svg width="28" height="40" viewBox="0 0 28 40"><path d="M14 1C6.8 1 1 6.8 1 14c0 9.500 13 25 13 25s13-15.500 13-25C27 6.800 21.200 1 14 1z" fill="#d93025" stroke="#a50e0e"/><circle cx="14" cy="14" r="4.500" fill="#7a0c0c"/></svg>',
+        iconSize: [28, 40], iconAnchor: [14, 39], popupAnchor: [0, -36]
+    });
+
+    function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    function formatDuration(hours) {
+        const total = Math.round(hours * 60);
+        const jam = Math.floor(total / 60);
+        const menit = total % 60;
+        if (!jam) return `${menit} mnt`;
+        return menit ? `${jam} jam ${menit} mnt` : `${jam} jam`;
+    }
+
+    function showToast(message) {
+        const el = document.getElementById('toast');
+        el.textContent = message;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 5000);
+    }
+
+    function selectMode(mode, btn) {
+        selectedMode = mode;
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        if (currentState) cariRute();
+    }
+
+    function setPinButtons(mode) {
+        [['asal', 'btnPinAsal'], ['tujuan', 'btnPinTujuan']].forEach(([name, id]) => {
+            const btn = document.getElementById(id);
+            const on = mode === name;
+            btn.classList.toggle('active', on);
+            btn.setAttribute('aria-pressed', on);
+            btn.title = on ? 'Batal pilih di peta' : `Pilih ${name} di peta`;
+            btn.setAttribute('aria-label', btn.title);
+        });
+        document.getElementById('pickBanner').classList.toggle('show', !!mode);
+        if (mode) document.getElementById('pickBannerText').textContent = `Klik peta untuk memilih titik ${mode}`;
+        map.getContainer().style.cursor = mode ? 'crosshair' : '';
+    }
+
+    // Klik pertama aktifkan pilih peta, klik kedua batalkan
+    function togglePickMode(mode) {
+        if (pickMode === mode) {
+            cancelPickMode();
+        } else {
+            pickMode = mode;
+            setPinButtons(mode);
+        }
+    }
+
+    function cancelPickMode() {
+        pickMode = null;
+        setPinButtons(null);
+    }
+
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            if (pickMode) cancelPickMode();
+            else if (viz) closeViz();
+            return;
+        }
+        if (!viz) return;
+
+        // Kolom isian dan pilihan memakai tombol panah sendiri
+        const target = e.target;
+        const tag = target && target.tagName ? target.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+        if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            stepBy(1);
+        } else if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            stepBy(-1);
+        } else if (e.key === ' ' && !(target.closest && target.closest('button, [role="button"], a'))) {
+            e.preventDefault();
+            togglePlay();
+        }
+    });
+
+    function onManualType(target) {
+        coords[target] = null;
+        document.getElementById(target + 'CoordText').textContent = '';
+    }
+
+    function placePin(target) {
+        if (pinMarkers[target]) map.removeLayer(pinMarkers[target]);
+        const { lat, lng } = coords[target];
+        const name = document.getElementById(target + 'Input').value;
+        pinMarkers[target] = L.marker([lat, lng], { icon: target === 'asal' ? originIcon : destIcon })
+            .addTo(map).bindPopup(escapeHtml(name));
+    }
+
+    map.on('click', function(e) {
+        if (!pickMode) return; // Abaikan klik jika tombol pin belum diklik
+
+        const target = pickMode;
+        const lat = e.latlng.lat.toFixed(5);
+        const lng = e.latlng.lng.toFixed(5);
+
+        coords[target] = { lat, lng };
+        const inputEl = document.getElementById(target + 'Input');
+        if (!inputEl.value.trim() || inputEl.value.startsWith('Lokasi ')) {
+            inputEl.value = target === 'asal' ? 'Lokasi Asal Peta' : 'Lokasi Tujuan Peta';
+        }
+        document.getElementById(target + 'CoordText').textContent = `Koordinat Peta: (${lat}, ${lng})`;
+
+        placePin(target);
+        pinMarkers[target].openPopup();
+
+        cancelPickMode(); // Otomatis matikan mode pilih peta setelah klik titik
+    });
+
+    // Tukar isi titik asal dan tujuan
+    function swapPoints() {
+        cancelPickMode();
+        const asalEl = document.getElementById('asalInput');
+        const tujuanEl = document.getElementById('tujuanInput');
+        const asalText = document.getElementById('asalCoordText');
+        const tujuanText = document.getElementById('tujuanCoordText');
+        const hadPin = {
+            asal: !!pinMarkers.asal && map.hasLayer(pinMarkers.asal),
+            tujuan: !!pinMarkers.tujuan && map.hasLayer(pinMarkers.tujuan)
+        };
+        // Nama otomatis dari peta harus mengikuti kolomnya
+        const rename = (value, target) => /^Lokasi (Asal|Tujuan) Peta$/.test(value)
+            ? (target === 'asal' ? 'Lokasi Asal Peta' : 'Lokasi Tujuan Peta')
+            : value;
+
+        [asalEl.value, tujuanEl.value] = [rename(tujuanEl.value, 'asal'), rename(asalEl.value, 'tujuan')];
+        [asalText.textContent, tujuanText.textContent] = [tujuanText.textContent, asalText.textContent];
+        [coords.asal, coords.tujuan] = [coords.tujuan, coords.asal];
+
+        ['asal', 'tujuan'].forEach(t => {
+            if (pinMarkers[t]) map.removeLayer(pinMarkers[t]);
+            pinMarkers[t] = null;
+        });
+
+        if (currentState) {
+            cariRute();
+        } else {
+            if (hadPin.tujuan && coords.asal) placePin('asal');
+            if (hadPin.asal && coords.tujuan) placePin('tujuan');
+        }
+    }
+
+    function togglePanel() {
+        const hidden = document.body.classList.toggle('panel-hidden');
+        document.getElementById('sidebar').inert = hidden;
+        const btn = document.getElementById('btnCollapse');
+        btn.title = hidden ? 'Buka panel' : 'Ciutkan panel';
+        btn.setAttribute('aria-label', btn.title);
+        setTimeout(() => map.invalidateSize(), 300);
+    }
+
+    window.addEventListener('resize', () => map.invalidateSize());
+
+    async function loadInitialCities() {
+        const res = await fetch('/api/cities');
+        const cities = await res.json();
+        const datalist = document.getElementById('citySuggestions');
+        datalist.innerHTML = '';
+        cities.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.label;
+            datalist.appendChild(opt);
+        });
+    }
+
+    async function geocodePlace(query) {
+        const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query + ', Jawa, Indonesia')}`;
+        const res = await fetch(url);
+        const data = await res.json();
+        if (data && data.length > 0) {
+            return { lat: parseFloat(data[0].lat).toFixed(5), lng: parseFloat(data[0].lon).toFixed(5) };
+        }
+        return null;
+    }
+
+    async function cariRute() {
+        const asalNama = document.getElementById('asalInput').value.trim();
+        const tujuanNama = document.getElementById('tujuanInput').value.trim();
+        if (!asalNama || !tujuanNama) return showToast('Isi titik keberangkatan dan tujuan terlebih dahulu.');
+
+        const btn = document.getElementById('btnCari');
+        const progress = document.getElementById('progress');
+        btn.disabled = true;
+        btn.textContent = 'Menghitung rute...';
+        progress.classList.add('on');
+
+        try {
+            // Cek apakah nama kota sudah ada di daftar saran; jika belum dan belum klik peta, cari koordinatnya
+            const options = Array.from(document.getElementById('citySuggestions').options).map(o => o.value.toLowerCase());
+            if (!options.includes(asalNama.toLowerCase()) && !coords.asal) {
+                coords.asal = await geocodePlace(asalNama);
+            }
+            if (!options.includes(tujuanNama.toLowerCase()) && !coords.tujuan) {
+                coords.tujuan = await geocodePlace(tujuanNama);
+            }
+
+            if (pinMarkers.asal) map.removeLayer(pinMarkers.asal);
+            if (pinMarkers.tujuan) map.removeLayer(pinMarkers.tujuan);
+
+            let url = `/api/navigate?asalNama=${encodeURIComponent(asalNama)}&tujuanNama=${encodeURIComponent(tujuanNama)}&mode=${selectedMode}`;
+            if (coords.asal) url += `&asalLat=${coords.asal.lat}&asalLng=${coords.asal.lng}`;
+            if (coords.tujuan) url += `&tujuanLat=${coords.tujuan.lat}&tujuanLng=${coords.tujuan.lng}`;
+
+            const res = await fetch(url);
+            const data = await res.json();
+            if (!res.ok || data.error) return showToast(data.error || 'Rute tidak dapat dihitung.');
+
+            closeViz(); // pencarian baru: langkah lama tidak berlaku lagi
+            currentState = data;
+            activeAlgo = 'dijkstra';
+            resetGeoFailures(); // pencarian baru: ruas yang tadi gagal boleh dicoba lagi
+            await loadInitialCities();
+            renderAll();
+        } catch (err) {
+            console.error(err);
+            showToast('Gagal memuat rute. Periksa koneksi dan pastikan server GeoRouter berjalan.');
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Cari rute';
+            progress.classList.remove('on');
+        }
+    }
+
+    function selectAlgo(algo) {
+        activeAlgo = algo;
+        renderAll();
+        if (viz) drawVizOnMap(); // gambar ulang lapisan langkah agar tetap di atas garis rute
+    }
+
+    function onCardKey(event, algo) {
+        if (event.target !== event.currentTarget) return; // tombol di dalam kartu punya aksinya sendiri
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        selectAlgo(algo);
+        document.querySelector(`[data-algo="${algo}"]`).focus();
+    }
+
+    function buildRouteCard(c) {
+        const r = currentState.routes[c.key];
+        const mode = modeSpecs[currentState.mode] ? currentState.mode : 'mobil';
+        const spec = modeSpecs[mode];
+
+        if (!r.found) {
+            let alasan = currentState.mode === 'kereta'
+                ? 'Tidak tersedia jalur rel Kereta Api langsung ke kota ini (coba moda Bus/Mobil/Motor atau buka ruas jalan).'
+                : 'Jalur terputus karena ruas jalan ditutup.';
+            if (c.key === 'alt' && currentState.routes.dijkstra.found) {
+                alasan = 'Tidak ada jalur lain: setiap ruas rute terpendek adalah satu-satunya penghubung.';
+            }
+            return `
+                <div class="route-card unavailable" style="--algo:${c.color}">
+                    <svg class="icon"><use href="#i-${mode}"/></svg>
+                    <div>
+                        <div class="route-top"><span class="route-time">Tidak tersedia</span></div>
+                        <div class="route-algo"><i></i>${c.title}</div>
+                        <div class="route-error">${alasan}</div>
+                    </div>
+                </div>`;
+        }
+
+        const selected = activeAlgo === c.key;
+        const via = r.labels.slice(1, -1);
+        let viaText = 'Langsung, tanpa kota transit';
+        if (via.length) {
+            viaText = 'Lewat ' + via.slice(0, 3).map(escapeHtml).join(', ');
+            if (via.length > 3) viaText += `, dan ${via.length - 3} kota lain`;
+        }
+
+        // Rute alternatif: tunjukkan ruas rute terpendek yang dihindari dan selisih jaraknya
+        let altInfo = '';
+        let altMeta = '';
+        if (c.key === 'alt') {
+            const utama = currentState.routes.dijkstra;
+            const dihindari = [];
+            for (let i = 0; i < utama.path.length - 1; i++) {
+                if (!isEdgeInPath(utama.path[i], utama.path[i + 1], r.path)) {
+                    dihindari.push(`${currentState.vertices[utama.path[i]].label} – ${currentState.vertices[utama.path[i + 1]].label}`);
+                }
+            }
+            if (dihindari.length) altInfo = `<div class="route-via">Menghindari ruas ${dihindari.map(escapeHtml).join(', ')}</div>`;
+            altMeta = `<span>+${r.distance - utama.distance} km dari rute terpendek</span>`;
+        }
+
+        // Rute alternatif adalah Dijkstra yang diulang, jadi hanya tiga algoritma dasar yang punya pemutar langkah
+        const vizButton = ['dijkstra', 'bfs', 'dfs'].includes(c.key)
+            ? `<button type="button" class="btn-sm btn-viz" onclick="openViz('${c.key}', event)"><svg class="icon"><use href="#i-play"/></svg>Lihat langkah algoritma</button>`
+            : '';
+
+        // Rincian kota demi kota beserta jarak antar kotanya
+        let steps = '';
+        if (selected) {
+            steps = `<ol class="steps"><li class="step-city">${escapeHtml(r.labels[0])}</li>`;
+            r.segments.forEach(seg => {
+                steps += `<li class="step-leg">${seg.km} km</li><li class="step-city">${escapeHtml(seg.to)}</li>`;
+            });
+            steps += '</ol>';
+        }
+
+        return `
+            <div class="route-card ${selected ? 'selected' : ''} ${c.key === 'dijkstra' ? 'shortest' : ''}" style="--algo:${c.color}"
+                 data-algo="${c.key}" role="button" tabindex="0" aria-pressed="${selected}"
+                 onclick="selectAlgo('${c.key}')" onkeydown="onCardKey(event, '${c.key}')">
+                <svg class="icon"><use href="#i-${mode}"/></svg>
+                <div>
+                    <div class="route-top">
+                        <span class="route-time">${formatDuration(r.distance / spec.speed)}</span>
+                        <span class="stat-km">${r.distance} km</span>
+                    </div>
+                    <div class="route-via">${viaText}</div>
+                    ${altInfo}
+                    <div class="route-algo"><i></i>${c.title}</div>
+                    <div class="route-meta">
+                        <span>${spec.label}</span>
+                        <span>${r.transits} kota transit</span>
+                        ${altMeta}
+                        <span>Struktur data: ${c.ds}</span>
+                    </div>
+                    ${vizButton}
+                    ${steps}
+                </div>
+            </div>`;
+    }
+
+    function renderAll() {
+        if (!currentState) return;
+        document.getElementById('emptyState').style.display = 'none';
+        document.getElementById('dynamicResultSection').style.display = 'block';
+
+        document.getElementById('cardsContainer').innerHTML = activeConfigs().map(buildRouteCard).join('');
+
+        // Tampilkan tombol tutup/buka ruas jalan yang dilewati oleh semua rute
+        const relevantEdges = new Set();
+        activeConfigs().forEach(c => {
+            const p = currentState.routes[c.key].path;
+            for (let i = 0; i < p.length - 1; i++) {
+                relevantEdges.add(`${Math.min(p[i], p[i+1])}-${Math.max(p[i], p[i+1])}`);
+            }
+        });
+
+        const roadContainer = document.getElementById('roadBlockContainer');
+        let roadHtml = '';
+        currentState.edges.forEach(e => {
+            const key = `${Math.min(e.from, e.to)}-${Math.max(e.from, e.to)}`;
+            if (!relevantEdges.has(key) && !e.blocked) return;
+
+            roadHtml += `
+                <div class="edge-item ${e.blocked ? 'closed' : ''}">
+                    <svg class="icon"><use href="#i-${e.hasTrain ? 'kereta' : 'road'}"/></svg>
+                    <div>
+                        <div class="edge-name">${escapeHtml(e.fromLabel)} ↔ ${escapeHtml(e.toLabel)}</div>
+                        <div class="edge-dist">${e.weight} km${e.blocked ? ', sedang ditutup' : ''}</div>
+                    </div>
+                    <button type="button" class="btn-sm ${e.blocked ? 'btn-unblock' : 'btn-block'}" onclick="toggleRoad(${e.from}, ${e.to})">${e.blocked ? 'Buka jalan' : 'Tutup jalan'}</button>
+                </div>`;
+        });
+        roadContainer.innerHTML = roadHtml;
+
+        drawGraphOnMap(currentState.routes[activeAlgo].path);
+    }
+
+    /* ===== JALUR JALAN RAYA & REL ASLI =====
+       Hanya untuk menggambar bentuk tiap ruas. Urutan kota dan jarak km tetap
+       berasal dari graph di server, jadi Dijkstra, BFS, dan DFS tidak berubah. */
+    const brouterUrl = profile => (a, b) =>
+        `https://brouter.de/brouter?lonlats=${a[1]},${a[0]}%7C${b[1]},${b[0]}&profile=${profile}&alternativeidx=0&format=geojson`;
+    const geoSources = {
+        car: (a, b) => `https://routing.openstreetmap.de/routed-car/route/v1/driving/${a[1]},${a[0]};${b[1]},${b[0]}?overview=full&geometries=geojson`,
+        moped: brouterUrl('moped'),
+        rail: brouterUrl('rail')
+    };
+    const geoPlans = {
+        mobil:  { group: 'mobil',  sources: ['car'] },
+        bus:    { group: 'mobil',  sources: ['car'] },
+        motor:  { group: 'motor',  sources: ['moped', 'car'] }, // car hanya cadangan
+        kereta: { group: 'kereta', sources: ['rail'] }
+    };
+    const GEO_STORE = 'georouter-jalur-v1';
+    const GEO_DELAY = 1100;         // server publik membatasi 1 permintaan per detik
+    const GEO_TIMEOUT = 25000;
+    const GEO_MAX_BACKGROUND = 40;  // batas ruas di luar ketiga rute yang ikut diambil
+
+    const geoCache = loadGeoCache();
+    const geoFailed = new Set();
+    const edgeLines = new Map();
+    let geoQueue = [];
+    let geoTracked = [];
+    let geoBusy = false;
+    let geoDownCount = 0;
+    let routeBubble = null;
+
+    function loadGeoCache() {
+        try {
+            return new Map(Object.entries(JSON.parse(localStorage.getItem(GEO_STORE) || '{}')));
+        } catch (err) {
+            return new Map();
+        }
+    }
+
+    function saveGeoCache() {
+        try {
+            const permanen = [...geoCache].filter(([, v]) => !v.fallback);
+            localStorage.setItem(GEO_STORE, JSON.stringify(Object.fromEntries(permanen)));
+        } catch (err) {
+            // Penyimpanan penuh atau diblokir: cukup pakai cache di memori
+        }
+    }
+
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const geoPlan = () => geoPlans[currentState.mode] || geoPlans.mobil;
+
+    function vertexPoint(id) {
+        const v = currentState.vertices[id];
+        return [Number(v.lat), Number(v.lng)];
+    }
+
+    function geoKey(edge) {
+        return `${geoPlan().group}:${vertexPoint(edge.from)}|${vertexPoint(edge.to)}`;
+    }
+
+    // Titik-titik satu ruas: jalur asli bila sudah ada, garis lurus bila belum
+    function edgePoints(edge) {
+        const entry = geoCache.get(geoKey(edge));
+        const a = vertexPoint(edge.from);
+        const b = vertexPoint(edge.to);
+        return entry ? [a, ...entry.pts, b] : [a, b];
+    }
+
+    function pathPoints(path) {
+        const pts = [];
+        for (let i = 0; i < path.length - 1; i++) {
+            const u = path[i], v = path[i + 1];
+            const edge = currentState.edges.find(e => (e.from === u && e.to === v) || (e.from === v && e.to === u));
+            let segment = edge ? edgePoints(edge) : [vertexPoint(u), vertexPoint(v)];
+            if (edge && edge.from !== u) segment = segment.reverse();
+            pts.push(...segment);
+        }
+        return pts;
+    }
+
+    // Tolak hasil yang ujungnya terlalu jauh dari kota atau memutar tidak wajar
+    function isPlausible(pts, a, b) {
+        if (pts.length < 2) return false;
+        let length = 0;
+        for (let i = 1; i < pts.length; i++) length += map.distance(pts[i - 1], pts[i]);
+        return map.distance(a, pts[0]) <= 15000
+            && map.distance(b, pts[pts.length - 1]) <= 15000
+            && length <= map.distance(a, b) * 4 + 20000;
+    }
+
+    // Kurangi jumlah titik agar peta tetap ringan
+    function thinOut(pts) {
+        return L.LineUtil.simplify(pts.map(p => L.point(p[1], p[0])), 0.0003)
+            .map(p => [Number(p.y.toFixed(5)), Number(p.x.toFixed(5))]);
+    }
+
+    async function requestGeometry(source, a, b) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), GEO_TIMEOUT);
+        try {
+            const res = await fetch(geoSources[source](a, b), { signal: controller.signal });
+            if (res.status === 429 || res.status >= 500) throw new Error(`Layanan ${source}: ${res.status}`);
+            if (!res.ok) return null; // layanan menjawab, tetapi tidak menemukan jalur
+            const data = await res.json().catch(() => null);
+            const line = source === 'car'
+                ? data?.routes?.[0]?.geometry?.coordinates
+                : data?.features?.[0]?.geometry?.coordinates;
+            if (!line) return null;
+            const pts = line.map(p => [p[1], p[0]]);
+            return isPlausible(pts, a, b) ? thinOut(pts) : null;
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+
+    async function fetchEdge(job) {
+        let serviceDown = false;
+        for (let i = 0; i < job.sources.length; i++) {
+            if (i > 0) await sleep(GEO_DELAY);
+            try {
+                const pts = await requestGeometry(job.sources[i], job.a, job.b);
+                if (pts) return { entry: { pts, fallback: i > 0 }, serviceDown: false };
+            } catch (err) {
+                console.warn(err);
+                serviceDown = true;
+            }
+        }
+        return { entry: null, serviceDown };
+    }
+
+    // Susun antrean: rute terpilih dulu, lalu rute lain, jalan ditutup, dan sisanya
+    function scheduleGeometry(activePath) {
+        const plan = geoPlan();
+        const onRoute = e => activeConfigs().some(c => isEdgeInPath(e.from, e.to, currentState.routes[c.key].path));
+        const priority = e => isEdgeInPath(e.from, e.to, activePath) ? 0 : (onRoute(e) ? 1 : (e.blocked ? 2 : 3));
+        const drawn = currentState.edges
+            .filter(e => currentState.mode !== 'kereta' || e.hasTrain)
+            .map(e => ({ edge: e, level: priority(e) }))
+            .sort((x, y) => x.level - y.level);
+
+        geoQueue = [];
+        geoTracked = [];
+        let background = 0;
+        drawn.forEach(({ edge, level }) => {
+            if (level === 3 && ++background > GEO_MAX_BACKGROUND) return;
+            const key = geoKey(edge);
+            if (level < 3) geoTracked.push(key);
+            if (!geoCache.has(key) && !geoFailed.has(key)) {
+                geoQueue.push({ key, sources: plan.sources, a: vertexPoint(edge.from), b: vertexPoint(edge.to) });
+            }
+        });
+        updateGeoStatus();
+        runGeoQueue();
+    }
+
+    async function runGeoQueue() {
+        if (geoBusy) return;
+        geoBusy = true;
+        try {
+            while (geoQueue.length) {
+                const job = geoQueue.shift();
+                if (geoCache.has(job.key) || geoFailed.has(job.key)) continue;
+                const { entry, serviceDown } = await fetchEdge(job);
+                if (entry) {
+                    geoCache.set(job.key, entry);
+                    geoDownCount = 0;
+                    saveGeoCache();
+                    applyGeometry(job.key);
+                } else {
+                    geoFailed.add(job.key);
+                    if (serviceDown) geoDownCount++;
+                }
+                // Layanan berkali-kali tidak bisa dihubungi: hentikan agar server tidak dibanjiri
+                if (geoDownCount >= 3) {
+                    geoQueue.forEach(j => geoFailed.add(j.key));
+                    geoQueue = [];
+                }
+                updateGeoStatus();
+                await sleep(GEO_DELAY);
+            }
+        } finally {
+            geoBusy = false;
+        }
+    }
+
+    function applyGeometry(key) {
+        const lines = edgeLines.get(key);
+        if (!currentState || !lines) return;
+        lines.forEach(({ line, a, b }) => line.setLatLngs([a, ...geoCache.get(key).pts, b]));
+        const mid = routeBubble && pathMidpoint(currentState.routes[activeAlgo].path);
+        if (mid) routeBubble.setLatLng(mid);
+        if (viz) drawVizOnMap(); // bentuk jalan asli ikut dipakai lapisan langkah
+    }
+
+    function updateGeoStatus() {
+        if (!currentState) return;
+        const total = geoTracked.length;
+        const loaded = geoTracked.filter(k => geoCache.has(k)).length;
+        const failed = geoTracked.filter(k => geoFailed.has(k)).length;
+        const fallback = geoTracked.filter(k => geoCache.get(k)?.fallback).length;
+        const jenis = currentState.mode === 'kereta' ? 'jalur rel' : 'jalan raya';
+        const done = loaded + failed >= total;
+
+        let text = `Garis rute mengikuti ${jenis} dari data OpenStreetMap.`;
+        if (!done) text = `Memuat ${jenis} asli: ${loaded} dari ${total} ruas...`;
+        else if (failed) text = `${failed} dari ${total} ruas masih garis lurus karena ${jenis} tidak didapat.`;
+        if (fallback) text += ` ${fallback} ruas motor memakai jalur mobil, yang bisa melewati tol.`;
+
+        document.getElementById('geoStatusText').textContent = `${text} Jarak km tetap dari data graph.`;
+        document.getElementById('btnGeoRetry').hidden = !(done && failed);
+        document.getElementById('geoStatus').hidden = !total;
+    }
+
+    function resetGeoFailures() {
+        geoFailed.clear();
+        geoDownCount = 0;
+    }
+
+    function retryGeometry() {
+        resetGeoFailures();
+        if (currentState) scheduleGeometry(currentState.routes[activeAlgo].path);
+    }
+
+    function clearGeoJobs() {
+        geoQueue = [];
+        geoTracked = [];
+        edgeLines.clear();
+        routeBubble = null;
+        resetGeoFailures();
+    }
+
+    function drawGraphOnMap(activePath) {
+        routeLayers.clearLayers();
+        edgeLines.clear();
+        routeBubble = null;
+        const trainOnly = currentState.mode === 'kereta';
+        const activeCfg = routeConfigs.find(c => c.key === activeAlgo);
+        const groups = { base: [], alt: [], active: [] };
+
+        currentState.edges.forEach(edge => {
+            if (trainOnly && !edge.hasTrain) return;
+            if (!edge.blocked && isEdgeInPath(edge.from, edge.to, activePath)) {
+                groups.active.push({ edge, cfg: activeCfg });
+                return;
+            }
+            const altCfg = !edge.blocked && activeConfigs().find(c =>
+                c.key !== activeAlgo && isEdgeInPath(edge.from, edge.to, currentState.routes[c.key].path));
+            if (altCfg) groups.alt.push({ edge, cfg: altCfg });
+            else groups.base.push({ edge });
+        });
+
+        // Gambar satu ruas dan catat agar bentuknya bisa diperbarui saat jalur asli tiba
+        const drawEdge = (edge, style) => {
+            const key = geoKey(edge);
+            const line = L.polyline(edgePoints(edge), style).addTo(routeLayers);
+            if (!edgeLines.has(key)) edgeLines.set(key, []);
+            edgeLines.get(key).push({ line, a: vertexPoint(edge.from), b: vertexPoint(edge.to) });
+            return line;
+        };
+
+        ['base', 'alt', 'active'].forEach(kind => {
+            // Garis tepi digambar lebih dulu agar sambungan antar-ruas tetap mulus
+            if (kind !== 'base') {
+                groups[kind].forEach(({ edge }) => {
+                    drawEdge(edge, { color: kind === 'alt' ? '#8797b8' : activeCfg.casing, weight: 10, opacity: 1, interactive: false });
+                });
+            }
+            groups[kind].forEach(({ edge, cfg }) => {
+                let style = { color: '#80868b', weight: 2.5, opacity: 0.6 };
+                if (edge.blocked) style = { color: '#d93025', weight: 3.5, opacity: 0.95, dashArray: '6, 8' };
+                if (kind === 'alt') style = { color: '#bccdf0', weight: 6, opacity: 1 };
+                if (kind === 'active') style = { color: activeCfg.color, weight: 6, opacity: 1 };
+
+                const line = drawEdge(edge, style);
+                const v1 = currentState.vertices[edge.from];
+                const v2 = currentState.vertices[edge.to];
+                const hint = kind === 'alt' ? `<br>Klik untuk melihat ${cfg.title}` : '';
+                line.bindTooltip(`${escapeHtml(v1.label)} - ${escapeHtml(v2.label)}: <b>${edge.weight} km</b>${edge.blocked ? ' [DITUTUP]' : ''}${hint}`, { sticky: true });
+                if (kind === 'alt') line.on('click', () => { if (!pickMode) selectAlgo(cfg.key); });
+            });
+        });
+
+        currentState.vertices.forEach(v => {
+            const isActive = activePath.includes(v.id);
+            const isStart = activePath.length > 0 && v.id === activePath[0];
+            const isEnd = activePath.length > 0 && v.id === activePath[activePath.length - 1];
+
+            const marker = isEnd
+                ? L.marker([v.lat, v.lng], { icon: destIcon, bubblingMouseEvents: true })
+                : L.circleMarker([v.lat, v.lng], {
+                    radius: isStart ? 8 : (isActive ? 5.5 : 4),
+                    fillColor: '#ffffff',
+                    color: isStart ? '#202124' : (isActive ? activeCfg.casing : '#80868b'),
+                    weight: isStart ? 4.5 : 2,
+                    fillOpacity: 1
+                });
+            marker.addTo(routeLayers);
+
+            marker.bindTooltip(escapeHtml(v.label), {
+                permanent: isActive,
+                direction: 'bottom',
+                className: 'node-label',
+                offset: [0, 6]
+            });
+        });
+
+        if (activePath.length > 0) {
+            const pts = pathPoints(activePath);
+            const bounds = L.latLngBounds(pts.length ? pts : activePath.map(vertexPoint));
+            map.fitBounds(bounds, { padding: [60, 60] });
+            addRouteBubble(activePath);
+        }
+
+        scheduleGeometry(activePath);
+    }
+
+    // Titik tengah rute, dihitung menurut panjang garisnya
+    function pathMidpoint(path) {
+        const pts = pathPoints(path).map(p => L.latLng(p));
+        if (pts.length < 2) return null;
+        const lengths = pts.slice(1).map((p, i) => map.distance(pts[i], p));
+        let half = lengths.reduce((a, b) => a + b, 0) / 2;
+        let i = 0;
+        while (i < lengths.length - 1 && half > lengths[i]) { half -= lengths[i]; i++; }
+        const t = lengths[i] ? half / lengths[i] : 0;
+        return L.latLng(pts[i].lat + (pts[i+1].lat - pts[i].lat) * t, pts[i].lng + (pts[i+1].lng - pts[i].lng) * t);
+    }
+
+    // Balon waktu tempuh di tengah rute terpilih
+    function addRouteBubble(path) {
+        const r = currentState.routes[activeAlgo];
+        const mid = r.found ? pathMidpoint(path) : null;
+        if (!mid) return;
+        const spec = modeSpecs[currentState.mode] || modeSpecs.mobil;
+
+        routeBubble = L.tooltip({ permanent: true, direction: 'top', className: 'route-bubble', offset: [0, -6] })
+            .setLatLng(mid)
+            .setContent(`<b>${formatDuration(r.distance / spec.speed)}</b>${r.distance} km`)
+            .addTo(routeLayers);
+    }
+
+    function isEdgeInPath(u, v, path) {
+        for (let i = 0; i < path.length - 1; i++) {
+            if ((path[i] === u && path[i + 1] === v) || (path[i] === v && path[i + 1] === u)) return true;
+        }
+        return false;
+    }
+
+    async function toggleRoad(from, to) {
+        try {
+            const res = await fetch(`/api/toggle-block?from=${from}&to=${to}`);
+            currentState = await res.json();
+            closeViz(); // ruas berubah, langkah lama tidak berlaku lagi
+            renderAll();
+        } catch (err) {
+            console.error(err);
+            showToast('Status ruas jalan gagal diubah. Pastikan server GeoRouter berjalan.');
+        }
+    }
+
+    async function resetSemua() {
+        try {
+            await fetch('/api/reset');
+            coords = { asal: null, tujuan: null };
+            currentState = null;
+            if (pinMarkers.asal) map.removeLayer(pinMarkers.asal);
+            if (pinMarkers.tujuan) map.removeLayer(pinMarkers.tujuan);
+            pinMarkers = { asal: null, tujuan: null };
+            routeLayers.clearLayers();
+            closeViz();
+            clearGeoJobs();
+            document.getElementById('asalInput').value = '';
+            document.getElementById('tujuanInput').value = '';
+            document.getElementById('asalCoordText').textContent = '';
+            document.getElementById('tujuanCoordText').textContent = '';
+            document.getElementById('dynamicResultSection').style.display = 'none';
+            document.getElementById('emptyState').style.display = 'block';
+            cancelPickMode();
+            await loadInitialCities();
+        } catch (err) {
+            console.error(err);
+            showToast('Reset gagal. Pastikan server GeoRouter berjalan.');
+        }
+    }
+
+    /* ===== PEMUTAR LANGKAH ALGORITMA =====
+       Server (/api/trace) menjalankan ulang algoritma yang sama dan mengirim keadaan tiap langkahnya:
+       isi heap (Dijkstra), isi queue (BFS), atau isi stack (DFS dan perakitan rute).
+       Bagian ini hanya menggambar, jadi hasil rute dan jarak tidak berubah. */
+    const vizSpeeds = { lambat: 1700, normal: 950, cepat: 420 };
+    const vizTitles = { dijkstra: 'Dijkstra dengan Min-Heap', bfs: 'BFS dengan Queue', dfs: 'DFS dengan Stack' };
+
+    const vLabel = id => (id >= 0 && currentState.vertices[id]) ? currentState.vertices[id].label : '?';
+    const vName = id => `<b>${escapeHtml(vLabel(id))}</b>`;
+    const shorten = (text, max) => text.length > max ? text.slice(0, max - 1) + '…' : text;
+    const kmText = d => d < 0 ? '∞' : `${d} km`;
+
+    async function openViz(algo, event) {
+        if (event) event.stopPropagation(); // jangan ikut memilih kartu
+        if (!currentState) return;
+        const stateAtStart = currentState;
+
+        let data = null;
+        try {
+            const res = await fetch(`/api/trace?algo=${algo}`);
+            data = await res.json().catch(() => null);
+            if (!res.ok && data && data.error) return showToast(data.error);
+        } catch (err) {
+            console.error(err);
+        }
+        if (currentState !== stateAtStart) return; // pencarian atau ruas jalan berubah selama menunggu
+
+        if (!data || !Array.isArray(data.steps) || !data.steps.length) {
+            return showToast('Langkah algoritma tidak tersedia. Pastikan server memakai versi terbaru (WebServer, GraphRouter, PriorityQueue, dan AlgoTrace).');
+        }
+
+        stopPlay();
+        viz = { algo, cfg: routeConfigs.find(c => c.key === algo), data, states: buildVizStates(data), step: 0 };
+        activeAlgo = algo;
+        renderAll(); // sorot kartu dan rute algoritma ini di peta
+
+        const panel = document.getElementById('viz');
+        panel.style.setProperty('--algo', viz.cfg.color);
+        panel.classList.add('show');
+        panel.setAttribute('aria-hidden', 'false');
+        document.querySelector('.map-wrap').classList.add('viz-on');
+        document.getElementById('vizTitle').textContent = vizTitles[algo] || algo;
+        document.getElementById('vizSlider').max = data.steps.length - 1;
+        map.keyboard.disable(); // tombol panah dipakai untuk berpindah langkah, bukan menggeser peta
+
+        fitVizBounds();
+        goStep(0);
+    }
+
+    function closeViz() {
+        stopPlay();
+        viz = null;
+        traceLayer.clearLayers();
+        document.getElementById('viz').classList.remove('show');
+        document.getElementById('viz').setAttribute('aria-hidden', 'true');
+        document.querySelector('.map-wrap').classList.remove('viz-on');
+        map.keyboard.enable();
+    }
+
+    // Keadaan kumulatif di tiap langkah: kota yang sudah selesai (done) dan sudah dikunjungi (seen),
+    // serta isi tabel samping yang diambil dari langkah pencarian terakhir (side)
+    function buildVizStates(data) {
+        const done = new Set();
+        const seen = new Set();
+        let side = { parent: [], dist: [], isi: [] };
+        return data.steps.map(s => {
+            const mencari = s.tipe !== 'rakit' && s.tipe !== 'hasil' && s.tipe !== 'gagal';
+            if (data.algo === 'dijkstra') {
+                if (s.tipe === 'ambil' || s.tipe === 'tujuan') done.add(s.cur);
+            } else if (mencari) {
+                if (s.tipe === 'mulai') seen.add(s.cur);
+                s.baru.forEach(v => seen.add(v));
+                if (s.tipe === 'push') seen.add(s.ke);
+                if (s.tipe === 'keluar' || s.tipe === 'pop' || (data.algo === 'bfs' && s.tipe === 'tujuan')) done.add(s.cur);
+            }
+            if (mencari) side = { parent: s.parent, dist: s.dist, isi: s.isi };
+            return { done: [...done], seen: [...seen], side };
+        });
+    }
+
+    // Peta dipas ke semua kota yang disentuh algoritma, di atas area panel langkah
+    function fitVizBounds() {
+        const ids = new Set([viz.data.start, viz.data.dest, ...viz.data.path]);
+        viz.data.steps.forEach(s => {
+            ids.add(s.cur);
+            ids.add(s.ke);
+            s.isi.forEach(v => ids.add(v));
+            s.baru.forEach(v => ids.add(v));
+        });
+        const pts = [...ids].filter(id => id >= 0 && currentState.vertices[id]).map(vertexPoint);
+        if (!pts.length) return;
+
+        const mobile = window.matchMedia('(max-width: 760px)').matches; // di ponsel panel berada di bawah peta
+        const overlap = mobile ? 0 : document.getElementById('viz').offsetHeight;
+        const bottom = Math.min(overlap + 50, Math.max(60, map.getSize().y - 140));
+        map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [60, 60], paddingBottomRight: [60, bottom], maxZoom: 10, animate: false });
+    }
+
+    /* ----- kontrol putar ----- */
+    function goStep(i) {
+        if (!viz) return;
+        viz.step = Math.max(0, Math.min(viz.data.steps.length - 1, i));
+        renderViz();
+        drawVizOnMap();
+    }
+
+    function stepBy(delta) {
+        if (!viz) return;
+        stopPlay();
+        goStep(viz.step + delta);
+    }
+
+    function jumpTo(i) {
+        if (!viz) return;
+        stopPlay();
+        goStep(i);
+    }
+
+    function stopPlay() {
+        if (vizTimer) {
+            clearTimeout(vizTimer);
+            vizTimer = null;
+        }
+    }
+
+    function togglePlay() {
+        if (!viz) return;
+        if (vizTimer) {
+            stopPlay();
+            updateVizControls();
+            return;
+        }
+        if (viz.step >= viz.data.steps.length - 1) goStep(0); // sudah di akhir: putar dari awal
+        vizTimer = setTimeout(tickPlay, vizSpeeds[vizSpeed]);
+        updateVizControls();
+    }
+
+    function tickPlay() {
+        vizTimer = null;
+        if (!viz) return;
+        goStep(viz.step + 1);
+        if (viz.step < viz.data.steps.length - 1) vizTimer = setTimeout(tickPlay, vizSpeeds[vizSpeed]);
+        updateVizControls();
+    }
+
+    function changeSpeed(value) {
+        if (!vizSpeeds[value]) return;
+        vizSpeed = value;
+        if (vizTimer) { // ganti kecepatan saat sedang berputar
+            clearTimeout(vizTimer);
+            vizTimer = setTimeout(tickPlay, vizSpeeds[vizSpeed]);
+        }
+    }
+
+    function updateVizControls() {
+        if (!viz) return;
+        const last = viz.data.steps.length - 1;
+        const playing = !!vizTimer;
+        document.getElementById('vizFirst').disabled = viz.step === 0;
+        document.getElementById('vizPrev').disabled = viz.step === 0;
+        document.getElementById('vizNext').disabled = viz.step === last;
+        document.getElementById('vizLast').disabled = viz.step === last;
+
+        const play = document.getElementById('vizPlay');
+        play.innerHTML = `<svg class="icon"><use href="#i-${playing ? 'pause' : 'play'}"/></svg>`;
+        play.title = playing ? 'Jeda (Spasi)' : 'Putar otomatis (Spasi)';
+        play.setAttribute('aria-label', play.title);
+
+        document.getElementById('vizSlider').value = viz.step;
+        document.getElementById('vizCount').textContent = `Langkah ${viz.step + 1} dari ${last + 1}`;
+    }
+
+    function renderViz() {
+        const s = viz.data.steps[viz.step];
+        const st = viz.states[viz.step];
+        document.getElementById('vizText').innerHTML = vizText(s);
+        document.getElementById('vizDs').innerHTML = vizStructure(s, st);
+
+        // Tabel samping tetap di posisi gulirnya saat berpindah langkah
+        const side = document.getElementById('vizSide');
+        const top = side.scrollTop;
+        side.innerHTML = vizSide(s, st);
+        side.scrollTop = top;
+
+        updateVizControls();
+    }
+
+    /* ----- kalimat penjelasan tiap langkah ----- */
+    function vizText(s) {
+        const algo = viz.data.algo;
+        const nama = id => escapeHtml(vLabel(id));
+
+        switch (s.tipe) {
+            case 'mulai':
+                if (algo === 'dijkstra') return `Mulai dari ${vName(s.cur)}: jaraknya 0 km, kota lain ∞. Pasangan (${nama(s.cur)}, 0) dimasukkan ke Min-Heap dengan <code>insert()</code>.`;
+                if (algo === 'bfs') return `Mulai dari ${vName(s.cur)}: ditandai sudah dikunjungi, lalu dimasukkan ke Queue dengan <code>insert()</code>.`;
+                return `Mulai dari ${vName(s.cur)}: ditandai sudah dikunjungi, lalu dimasukkan ke Stack dengan <code>push()</code>.`;
+
+            case 'ambil': {
+                let t = `<code>removeMin()</code> mengambil ${vName(s.cur)} dengan jarak <b>${s.d} km</b>, yang terkecil di heap, jadi jaraknya sudah final.`;
+                if (s.relaks.length) {
+                    t += ' Tetangga yang jaraknya membaik: '
+                        + s.relaks.map(r => `${nama(r.v)} ${kmText(r.lama)} → <b>${r.baru} km</b>`).join(', ')
+                        + ' (masuk heap dengan <code>insert()</code>).';
+                } else {
+                    t += ' Tidak ada tetangga yang jaraknya menjadi lebih pendek, jadi tidak ada yang masuk heap.';
+                }
+                return t;
+            }
+            case 'lewati':
+                return `<code>removeMin()</code> mengambil entri (${nama(s.cur)}, ${s.d} km), tetapi ${nama(s.cur)} sudah final dengan jarak ${kmText(s.dist[s.cur] === undefined ? -1 : s.dist[s.cur])}. Entri lama ini dibuang tanpa diproses.`;
+
+            case 'keluar':
+                return `<code>remove()</code> mengeluarkan ${vName(s.cur)} dari depan antrean. `
+                    + (s.baru.length
+                        ? `Tetangga yang belum dikunjungi masuk ke belakang antrean: ${s.baru.map(vName).join(', ')}.`
+                        : 'Semua tetangganya sudah dikunjungi, jadi tidak ada yang masuk antrean.');
+
+            case 'push':
+                return `Puncak stack: ${vName(s.cur)}. Tetangga pertama yang belum dikunjungi adalah ${vName(s.ke)}, maka ${nama(s.ke)} di-<code>push()</code> dan DFS masuk lebih dalam.`;
+
+            case 'pop':
+                return `${vName(s.cur)} tidak punya tetangga yang belum dikunjungi, jadi di-<code>pop()</code> (backtrack)`
+                    + (s.isi.length ? ` dan kembali ke ${vName(s.isi[s.isi.length - 1])}.` : '. Stack menjadi kosong.');
+
+            case 'tujuan':
+                if (algo === 'dijkstra') return `<code>removeMin()</code> mengambil tujuan ${vName(s.cur)} dengan jarak <b>${s.d} km</b>. Jarak ke tujuan sudah final, jadi pencarian berhenti.`;
+                if (algo === 'bfs') return `<code>remove()</code> mengeluarkan tujuan ${vName(s.cur)}. BFS menjelajah lapis demi lapis, jadi rute ke sini memakai kota transit paling sedikit.`;
+                return `Puncak stack adalah tujuan ${vName(s.cur)}, jadi pencarian berhenti. Isi stack dari dasar ke puncak adalah jalurnya.`;
+
+            case 'rakit':
+                if (s.isi.length === 1) return `Merakit rute dari <code>parent[]</code>, mulai dari tujuan: ${vName(s.cur)} di-<code>push()</code> ke Stack.`;
+                return `Ikuti <code>parent[]</code> mundur: ${vName(s.cur)} di-<code>push()</code> ke Stack.`
+                    + (s.parent[s.cur] === -1 ? ' Ini kota asal, jadi pengikutan berhenti.' : '');
+
+            case 'hasil': {
+                const r = currentState.routes[algo];
+                return `Stack di-<code>pop()</code> satu per satu: ${viz.data.path.map(nama).join(' → ')}. Urutan keluarnya adalah rute dari asal ke tujuan`
+                    + (r && r.found ? `, total <b>${r.distance} km</b>.` : '.');
+            }
+            case 'gagal':
+                return 'Struktur data sudah kosong dan tujuan tidak pernah tercapai, jadi tidak ada jalur.';
+            default:
+                return '';
+        }
+    }
+
+    /* ----- gambar struktur data ----- */
+    function vizStructure(s, st) {
+        if (s.tipe === 'rakit' || s.tipe === 'hasil') return vizStack(s, true);
+        if (viz.data.algo === 'dijkstra') return vizHeap(s, st);
+        if (viz.data.algo === 'bfs') return vizQueue(s);
+        return vizStack(s, false);
+    }
+
+    function vizHeap(s, st) {
+        const done = new Set(st.done);
+        const fresh = new Set(s.relaks.map(r => `${r.v}:${r.baru}`));
+        const items = s.isi.map((v, i) => {
+            const d = s.isiD[i];
+            const terbaik = s.dist[v] === undefined ? -1 : s.dist[v];
+            return {
+                v, d,
+                fresh: fresh.has(`${v}:${d}`),
+                // Entri lama: kotanya sudah final, atau sudah ada jarak yang lebih pendek
+                stale: done.has(v) || (terbaik !== -1 && d > terbaik)
+            };
+        });
+
+        let tags = '';
+        if (s.tipe === 'mulai') tags += `<span class="ds-tag in">insert(${escapeHtml(vLabel(s.cur))}, 0)</span>`;
+        if (s.tipe === 'ambil' || s.tipe === 'lewati' || s.tipe === 'tujuan') {
+            tags += `<span class="ds-tag out">removeMin() → ${escapeHtml(vLabel(s.cur))}, ${s.d} km</span>`;
+        }
+        s.relaks.forEach(r => { tags += `<span class="ds-tag in">insert(${escapeHtml(vLabel(r.v))}, ${r.baru})</span>`; });
+
+        const head = `<div class="ds-head"><b>Min-Heap</b><span>${items.length} isi (urut menurut array)</span>${tags}</div>`;
+        if (!items.length) return head + '<div class="ds-empty">Heap kosong</div>';
+
+        const cells = items.map((it, i) =>
+            `<span class="cell ${i === 0 ? 'root' : ''} ${it.fresh ? 'new' : ''} ${it.stale ? 'stale' : ''}"><sub>${i}</sub>${escapeHtml(shorten(vLabel(it.v), 10))} · ${it.d}</span>`
+        ).join('');
+        return head + heapTree(items)
+            + `<div class="arr" aria-label="Isi array heap">${cells}</div>`
+            + '<div class="legend">Garis tebal = akar (terkecil, keluar berikutnya) · hijau = baru masuk · pudar = entri lama yang akan dilewati</div>';
+    }
+
+    // Pohon biner lengkap: anak dari indeks i ada di 2i+1 dan 2i+2
+    function heapTree(items) {
+        const n = items.length;
+        const levelOf = k => 31 - Math.clz32(k); // tingkat pohon dari nomor urut mulai 1 (bilangan bulat, tanpa log)
+        const levels = levelOf(n) + 1;
+        const slot = 78, rowH = 52, nodeW = 70, nodeH = 36;
+        const width = Math.max(Math.pow(2, levels - 1), 4) * slot;
+        const height = (levels - 1) * rowH + nodeH + 8;
+        const pos = i => {
+            const level = levelOf(i + 1);
+            const count = Math.pow(2, level);
+            return { x: (i - (count - 1) + 0.5) * (width / count), y: 4 + nodeH / 2 + level * rowH };
+        };
+
+        let lines = '', nodes = '';
+        items.forEach((it, i) => {
+            const p = pos(i);
+            if (i > 0) {
+                const q = pos(Math.floor((i - 1) / 2));
+                lines += `<line class="he" x1="${q.x}" y1="${q.y}" x2="${p.x}" y2="${p.y}"/>`;
+            }
+            nodes += `<g class="hn ${i === 0 ? 'root' : ''} ${it.fresh ? 'new' : ''} ${it.stale ? 'stale' : ''}">`
+                + `<rect x="${p.x - nodeW / 2}" y="${p.y - nodeH / 2}" width="${nodeW}" height="${nodeH}" rx="8"/>`
+                + `<text class="t-l" x="${p.x}" y="${p.y - 3}">${escapeHtml(shorten(vLabel(it.v), 8))}</text>`
+                + `<text class="t-d" x="${p.x}" y="${p.y + 11}">${it.d} km</text>`
+                + `<text class="t-i" x="${p.x - nodeW / 2 + 4}" y="${p.y - nodeH / 2 + 10}">${i}</text>`
+                + '</g>';
+        });
+        // Ukuran dibatasi agar pohon kecil tidak digambar raksasa
+        return `<div class="viz-tree"><svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid meet" `
+            + `style="max-width:${Math.round(width * 1.1)}px;max-height:${Math.round(height * 1.1)}px" role="img" aria-label="Pohon Min-Heap">${lines}${nodes}</svg></div>`;
+    }
+
+    function vizQueue(s) {
+        const keluar = (s.tipe === 'keluar' || s.tipe === 'tujuan') ? s.cur : -1;
+        const baru = new Set((s.tipe === 'keluar' || s.tipe === 'mulai') ? s.baru : []);
+
+        let tags = '';
+        if (keluar >= 0) tags += `<span class="ds-tag out">remove() → ${escapeHtml(vLabel(keluar))}</span>`;
+        baru.forEach(v => { tags += `<span class="ds-tag in">insert(${escapeHtml(vLabel(v))})</span>`; });
+
+        const items = s.isi.map((v, i) =>
+            `<div class="chip ${baru.has(v) ? 'new' : ''} ${i === 0 ? 'edge' : ''}">${escapeHtml(vLabel(v))}${i === 0 ? '<small>depan</small>' : ''}</div>`
+        ).join('');
+        const gone = keluar >= 0 ? `<div class="chip gone">${escapeHtml(vLabel(keluar))}<small>keluar</small></div><span class="q-end">←</span>` : '';
+
+        return `<div class="ds-head"><b>Queue</b><span>FIFO · ${s.isi.length} isi</span>${tags}</div>`
+            + `<div class="q-row">${gone}<span class="q-end">DEPAN</span>`
+            + `<div class="q-items">${items || '<span class="ds-empty">kosong</span>'}</div>`
+            + '<span class="q-end">BELAKANG</span></div>'
+            + '<div class="legend">Yang masuk lebih dulu keluar lebih dulu · hijau = baru masuk</div>';
+    }
+
+    function vizStack(s, rakit) {
+        let tags = '';
+        if (s.tipe === 'mulai' || s.tipe === 'rakit') tags = `<span class="ds-tag in">push(${escapeHtml(vLabel(s.cur))})</span>`;
+        if (s.tipe === 'push') tags = `<span class="ds-tag in">push(${escapeHtml(vLabel(s.ke))})</span>`;
+        if (s.tipe === 'pop') tags = `<span class="ds-tag out">pop() → ${escapeHtml(vLabel(s.cur))}</span>`;
+        if (s.tipe === 'hasil') tags = '<span class="ds-tag out">pop() sampai kosong</span>';
+
+        const last = s.isi.length - 1;
+        const muncul = (s.tipe === 'mulai' || s.tipe === 'push' || s.tipe === 'rakit');
+        // Puncak ada di atas, dasar di bawah
+        const chips = s.isi.map((v, i) => ({ v, i })).reverse().map(({ v, i }) =>
+            `<div class="chip ${i === last ? 'edge' : ''} ${i === last && muncul ? 'new' : ''}">${escapeHtml(vLabel(v))}`
+            + `<small>${i === last ? 'puncak' : (i === 0 ? 'dasar' : '')}</small></div>`
+        ).join('');
+
+        const title = rakit ? 'Stack rute' : 'Stack';
+        const sub = rakit ? 'LIFO · dirakit dari parent[]' : `LIFO · ${s.isi.length} isi`;
+        let body = chips
+            ? `<div class="stk"><div class="stk-frame">${chips}</div></div>`
+            : '<div class="ds-empty">Stack kosong</div>';
+        if (s.tipe === 'hasil') {
+            body += `<div class="path-row">Rute: ${viz.data.path.map(v => `<span class="chip">${escapeHtml(vLabel(v))}</span>`).join(' → ')}</div>`;
+        }
+        return `<div class="ds-head"><b>${title}</b><span>${sub}</span>${tags}</div>${body}`
+            + '<div class="legend">Yang masuk terakhir keluar lebih dulu · hijau = baru masuk</div>';
+    }
+
+    // Tabel samping: jarak sementara dan parent (Dijkstra), atau kota yang sudah dikunjungi (BFS, DFS)
+    function vizSide(s, st) {
+        const algo = viz.data.algo;
+        const done = new Set(st.done);
+        const aktif = new Set(st.side.isi);
+        const parent = st.side.parent || [];
+        const dist = st.side.dist || [];
+        const row = (v, cells) =>
+            `<tr class="${v === s.cur ? 'cur' : ''}"><td>${escapeHtml(vLabel(v))}</td>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
+        const dari = v => parent[v] >= 0 ? escapeHtml(vLabel(parent[v])) : '—';
+
+        if (algo === 'dijkstra') {
+            let rows = '';
+            let belum = 0;
+            currentState.vertices.forEach((_, v) => {
+                if (dist[v] === undefined || dist[v] < 0) { belum++; return; }
+                rows += row(v, [`${dist[v]} km`, dari(v), done.has(v) ? '<span class="final">final</span>' : 'di heap']);
+            });
+            return '<table><thead><tr><th>Kota</th><th>Jarak</th><th>Via</th><th>Status</th></tr></thead>'
+                + `<tbody>${rows}</tbody></table>`
+                + (belum ? `<p class="note">${belum} kota lain belum terjangkau (∞)</p>` : '');
+        }
+
+        let rows = '';
+        st.seen.forEach(v => {
+            const status = algo === 'bfs'
+                ? (done.has(v) ? 'sudah keluar' : (aktif.has(v) ? '<b>antre</b>' : ''))
+                : (aktif.has(v) ? '<b>di stack</b>' : (done.has(v) ? 'sudah di-pop' : ''));
+            rows += row(v, [dari(v), status]);
+        });
+        return '<table><thead><tr><th>Kota</th><th>Dari</th><th>Status</th></tr></thead>'
+            + `<tbody>${rows}</tbody></table>`;
+    }
+
+    /* ----- sorotan di peta ----- */
+    function drawVizOnMap() {
+        traceLayer.clearLayers();
+        if (!viz) return;
+        const s = viz.data.steps[viz.step];
+        const st = viz.states[viz.step];
+        const algo = viz.data.algo;
+        const { color, casing } = viz.cfg;
+        const layerOptions = style => Object.assign({ pane: 'trace', interactive: false }, style);
+        const line = (path, style) => L.polyline(pathPoints(path), layerOptions(style)).addTo(traceLayer);
+        const dot = (v, style) => L.circleMarker(vertexPoint(v), layerOptions(style)).addTo(traceLayer);
+        const sorot = '#f9ab00';
+
+        if (s.tipe === 'rakit' || s.tipe === 'hasil') {
+            // Rute yang sedang dirakit dari stack, atau hasil akhirnya
+            const path = s.tipe === 'rakit' ? s.isi : viz.data.path;
+            line(path, { color: casing, weight: 12, opacity: 1 });
+            line(path, { color, weight: 7, opacity: 1 });
+        } else {
+            // Pohon penjelajahan: ruas dari parent ke kota yang sudah ditemukan
+            (s.parent || []).forEach((p, v) => {
+                if (p >= 0) line([p, v], { color, weight: 4, opacity: 0.9 });
+            });
+            if (s.tipe === 'ambil') s.relaks.forEach(r => line([s.cur, r.v], { color: sorot, weight: 5, opacity: 1, dashArray: '1 9', lineCap: 'round' }));
+            if (s.tipe === 'keluar') s.baru.forEach(v => line([s.cur, v], { color: sorot, weight: 5, opacity: 1, dashArray: '1 9', lineCap: 'round' }));
+            if (s.tipe === 'push') line([s.cur, s.ke], { color: sorot, weight: 7, opacity: 1 });
+        }
+
+        const diStruktur = (s.tipe === 'rakit' || s.tipe === 'hasil') ? [] : [...new Set(s.isi)];
+        const bertanda = new Set();
+        diStruktur.forEach(v => { dot(v, { radius: 9, color: sorot, weight: 4, fillColor: '#fff', fillOpacity: 1 }); bertanda.add(v); });
+        st.done.forEach(v => { dot(v, { radius: 6.5, color: '#fff', weight: 2, fillColor: color, fillOpacity: 1 }); bertanda.add(v); });
+        if (s.cur >= 0 && s.tipe !== 'hasil') {
+            dot(s.cur, { radius: 11, color: casing, weight: 4, fillColor: color, fillOpacity: 1 });
+            bertanda.add(s.cur);
+        }
+
+        // Label kota; pada Dijkstra disertai jarak sementara atau jarak final
+        bertanda.forEach(v => {
+            const jarak = (algo === 'dijkstra' && s.dist && s.dist[v] >= 0) ? ` · ${s.dist[v]} km` : '';
+            L.tooltip({ permanent: true, direction: 'top', offset: [0, -10], className: 'node-label' })
+                .setLatLng(vertexPoint(v))
+                .setContent(escapeHtml(vLabel(v)) + jarak)
+                .addTo(traceLayer);
+        });
+    }
+
+    loadInitialCities().catch(() => showToast('Daftar kota gagal dimuat. Pastikan server GeoRouter berjalan.'));
+</script>
+</body>
+</html>
